@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { config } from '../config.js'
 import { requireUser, type SessionUser } from './auth.js'
@@ -393,18 +394,33 @@ suuntoConnectRoutes.get('/callback', async (c) => {
   return c.html(page('Suunto connected', 'You can close this window and go back to Raice.run.'))
 })
 
+/** Signature `X-HMAC-SHA256-Signature` (HMAC SHA-256 du corps, clé = secret de notification), en hex ou base64. */
+function validSignature(body: string, header: string | undefined) {
+  const secret = process.env.SUUNTO_NOTIFICATION_SECRET ?? ''
+  if (!secret) return true
+  if (!header) return false
+  const mac = createHmac('sha256', secret).update(body).digest()
+  const given = header.trim().replace(/^sha256=/i, '')
+  return [mac.toString('hex'), mac.toString('base64')].some((v) => v.length === given.length && timingSafeEqual(Buffer.from(v), Buffer.from(given)))
+}
+
 /**
- * Notification de Suunto à chaque nouvelle sortie synchronisée (`username`, `workoutid`). Aucune signature n'est
- * documentée : la notification ne fait qu'invalider le cache du coureur, elle n'écrit rien d'autre.
+ * Notification de Suunto à chaque nouvelle sortie (JSON `{ type: 'WORKOUT_CREATED', username, workout }`, ou ancien
+ * format formulaire `workoutid=…&username=…`). Signée si SUUNTO_NOTIFICATION_SECRET est défini. Elle ne fait
+ * qu'invalider le cache du coureur. Suunto attend un 2xx en moins de 2 s.
  */
 suuntoConnectRoutes.post('/webhook', async (c) => {
-  const type = c.req.header('content-type') ?? ''
-  const body = (type.includes('json')
-    ? await c.req.json().catch(() => ({}))
-    : type.includes('form')
-      ? await c.req.parseBody().catch(() => ({}))
-      : {}) as Record<string, unknown>
-  const username = String(body.username ?? c.req.query('username') ?? '')
-  if (username) await forgetUsername(username).catch(() => undefined)
+  const raw = await c.req.text().catch(() => '')
+  if (!validSignature(raw, c.req.header('x-hmac-sha256-signature'))) {
+    console.warn('[suunto] notification à la signature invalide')
+    return c.body(null, 401)
+  }
+  let username = ''
+  try {
+    username = String((JSON.parse(raw) as { username?: unknown }).username ?? '')
+  } catch {
+    username = new URLSearchParams(raw).get('username') ?? ''
+  }
+  if (username) void forgetUsername(username).catch(() => undefined)
   return c.body(null, 200)
 })
