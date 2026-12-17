@@ -10,7 +10,7 @@ import { Card, CardTitle } from './ui/card'
 import { Input } from './ui/input'
 
 /** Records des 12 derniers mois (montre, Strava ou saisis) → VDOT, allure seuil et prédictions. */
-const SOURCE = { coros: 'COROS', garmin: 'Garmin', strava: 'Strava', manual: 'manual' } as const
+const SOURCE = { coros: 'COROS', garmin: 'Garmin', suunto: 'Suunto', strava: 'Strava', manual: 'manual' } as const
 
 export function RecordsCard() {
   const { records, setRecords, retuneZones, profile, setProfile } = usePlan()

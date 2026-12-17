@@ -18,6 +18,7 @@ import { inviteRoutes } from './platform/invites.js'
 import { connectRoutes, corosAccountRoutes } from './platform/connect.js'
 import { activityStreamRoutes } from './platform/activity-stream.js'
 import { garminAccountRoutes, garminOnboardingRoutes } from './platform/garmin.js'
+import { suuntoAccountRoutes, suuntoConnectRoutes } from './platform/suunto.js'
 import { onboardingRoutes } from './platform/onboarding.js'
 import { emailRoutes, startOnboardingReminders } from './platform/reminders.js'
 import { requireCoachAccess, stateRoutes } from './state.js'
@@ -57,10 +58,12 @@ app.route('/api/platform/lookup', lookupRoutes)
 app.route('/api/platform/invites', inviteRoutes)
 // Garmin (clé Personal API) : avant les routes génériques de connexion et du compte.
 app.route('/api/platform/connect/garmin', garminOnboardingRoutes)
+app.route('/api/platform/connect/suunto', suuntoConnectRoutes)
 app.route('/api/platform/connect', connectRoutes)
 app.route('/api/platform/admin/ai-usage', aiUsageRoutes)
 app.route('/api/platform/admin', adminRoutes)
 app.route('/api/platform/account/garmin', garminAccountRoutes)
+app.route('/api/platform/account/suunto', suuntoAccountRoutes)
 app.route('/api/platform/account/coros', corosAccountRoutes)
 app.route('/api/platform/account/streams', activityStreamRoutes)
 app.route('/api/platform/account', accountRoutes)

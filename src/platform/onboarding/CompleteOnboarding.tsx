@@ -268,6 +268,22 @@ const WEARABLES = [
   },
 ]
 
+/** Montres connectables pendant le parcours : COROS, Garmin, et Suunto dès que le serveur a ses identifiants API Zone. */
+type OAuthWatch = 'coros' | 'suunto'
+const connectable = (suunto: boolean) => (id: string) => id === 'coros' || id === 'garmin' || (suunto && id === 'suunto')
+const isAvailable = (w: (typeof WEARABLES)[number], suunto: boolean) => w.available || (suunto && w.id === 'suunto')
+
+function useSuuntoAvailable() {
+  return (
+    useQuery({
+      queryKey: ['suunto', 'available'],
+      queryFn: () => api<{ available: boolean }>('/connect/suunto/available').then((r) => r.available),
+      staleTime: 60 * 60_000,
+      retry: false,
+    }).data ?? false
+  )
+}
+
 // Valeurs stockées (et lues par la génération du plan) en français, libellés affichés en anglais.
 const PAIN_LABELS: Record<string, string> = {
   Genou: 'Knee',
@@ -384,14 +400,14 @@ const PREVIEW_BASE: Partial<CompleteAnswers> = {
 }
 
 /** Fil des questions selon les réponses (la question du code n'existe que pour les visiteurs sans compte). */
-function flowFor(a: CompleteAnswers, gated: boolean) {
+function flowFor(a: CompleteAnswers, gated: boolean, suunto = false) {
   // « M'entraîner » n'a pas de course à choisir : l'étape Course disparaît du fil.
   return STEPS.filter((s) => {
     if (s.id === 'code') return gated
     if (s.id === 'target') return a.goal?.type !== 'train'
     if (s.id === 'course' || s.id === 'terrain') return isTrail(a)
     if (s.id === 'wearables') return a.has_watch === 'yes'
-    if (s.id === 'connect') return a.has_watch === 'yes' && (a.wearables ?? []).some((w) => w === 'coros' || w === 'garmin')
+    if (s.id === 'connect') return a.has_watch === 'yes' && (a.wearables ?? []).some(connectable(suunto))
     if (s.id === 'nowatch') return a.has_watch === 'no'
     if (s.id === 'strava') return a.has_watch === 'no' && a.data_source === 'strava'
     // Le temps disponible n'est demandé qu'à celui qui refuse le volume recommandé.
@@ -467,7 +483,8 @@ export function CompleteOnboarding({
     void qc.prefetchQuery(webProfileQuery(sessionId, person))
   }
   const gated = !!gate
-  const flow = flowFor(a, gated)
+  const suuntoLive = useSuuntoAvailable()
+  const flow = flowFor(a, gated, suuntoLive)
   const step = flow[Math.min(index, flow.length - 1)]
   // Numéro d'étape enregistré (statistiques) : la question du code, posée avant le parcours, n'est pas comptée.
   const offset = gated ? 1 : 0
@@ -535,7 +552,7 @@ export function CompleteOnboarding({
    * Dès qu'une montre est connectée, son aperçu est lu en arrière-plan pendant que la conversation continue.
    * À l'arrivée : réponses pré-remplies (si pas encore données) et carte de Josh à l'étape en cours.
    */
-  const watch = (a.connected ?? []).find((c) => c === 'coros' || c === 'garmin')
+  const watch = (a.connected ?? []).find((c) => c === 'coros' || c === 'garmin' || c === 'suunto')
   const watchInsights = useQuery({
     queryKey: ['watch-insights', sessionId, watch],
     queryFn: () => api<WatchInsights>(`/connect/insights?sessionId=${sessionId}`),
@@ -672,8 +689,8 @@ export function CompleteOnboarding({
                 if (valid[step.id] && ready) void next()
               }}
             >
-              {step.id === 'wearables' && <WearablesStep answers={a} patch={patch} />}
-              {step.id === 'connect' && <ConnectStep answers={a} patch={patch} sessionId={sessionId} guideOpen={preset === 'garmin'} />}
+              {step.id === 'wearables' && <WearablesStep answers={a} patch={patch} suunto={suuntoLive} />}
+              {step.id === 'connect' && <ConnectStep answers={a} patch={patch} sessionId={sessionId} guideOpen={preset === 'garmin'} suunto={suuntoLive} />}
               {step.id === 'strava' && <StravaImport answers={a} patch={patch} />}
               {step.id === 'identity' && <IdentityStep answers={a} patch={patch} />}
               {step.id === 'profile' && <ProfileStep answers={a} patch={patch} sessionId={sessionId} />}
@@ -793,7 +810,9 @@ function coachLines(step: string, a: CompleteAnswers, ctx: { weeklyPct: number |
       const w = a.wearables ?? []
       return w.includes('coros')
         ? ['COROS, great choice.', 'Connect your account: I’ll pull your history while we chat.']
-        : ['Garmin, noted.', 'Connect it with a Personal API key from Garmin Connect: follow the steps, it takes a minute.']
+        : w.includes('suunto') && !w.includes('garmin')
+          ? ['Suunto, great choice.', 'Connect your Suunto account: I’ll pull your history while we chat.']
+          : ['Garmin, noted.', 'Connect it with a Personal API key from Garmin Connect: follow the steps, it takes a minute.']
     }
     case 'nowatch':
       return ['No problem.', 'Do you log your runs on Strava, or do you run without tracking anything?']
@@ -808,7 +827,7 @@ function coachLines(step: string, a: CompleteAnswers, ctx: { weeklyPct: number |
           ? 'COROS connected: I’m reading your workouts while we get to know each other.'
           : a.has_watch === 'no'
             ? 'No problem, we’ll go by feel. That works really well.'
-            : w.some((x) => x === 'coros' || x === 'garmin')
+            : w.some((x) => x === 'coros' || x === 'garmin' || x === 'suunto')
               ? 'No problem, you can connect your watch later from your account.'
               : 'Noted, I’ll let you know as soon as your watch is supported.'
       return [praise, 'I also looked for your public race results online, on UTMB and other results sites. Is this you?']
@@ -1045,19 +1064,19 @@ function withPlanFields(a: CompleteAnswers): CompleteAnswers {
 
 // ---------- 2. Montres ----------
 
-function WearablesStep({ answers, patch }: { answers: CompleteAnswers; patch: (p: Partial<CompleteAnswers>) => void }) {
+function WearablesStep({ answers, patch, suunto = false }: { answers: CompleteAnswers; patch: (p: Partial<CompleteAnswers>) => void; suunto?: boolean }) {
   const value = answers.wearables ?? []
   const onChange = (wearables: string[]) => patch({ wearables })
   const toggle = (id: string, on: boolean) => onChange(on ? [...value, id] : value.filter((v) => v !== id))
   // Montres choisies qu'on ne sait pas encore connecter (« coming soon » ou « Other »).
-  const pending = value.filter((v) => v === 'other' || WEARABLES.some((w) => w.id === v && !w.available))
+  const pending = value.filter((v) => v === 'other' || WEARABLES.some((w) => w.id === v && !isAvailable(w, suunto)))
   const other = value.includes('other')
   return (
     <>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {WEARABLES.map((w) => (
           <label key={w.id} className={`flex cursor-pointer items-center gap-3 rounded-[20px] border bg-card p-4 ${value.includes(w.id) ? 'border-primary' : ''}`}>
-            <span className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[12px] border bg-background ${w.available ? '' : 'opacity-60'}`}>
+            <span className={`flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[12px] border bg-background ${isAvailable(w, suunto) ? '' : 'opacity-60'}`}>
               {w.logo ? (
                 <img src={w.logo} alt="" className={`size-full object-contain ${w.invert ? 'p-2 invert' : w.logo.endsWith('.svg') ? 'p-1.5' : ''}`} />
               ) : (
@@ -1066,7 +1085,7 @@ function WearablesStep({ answers, patch }: { answers: CompleteAnswers; patch: (p
             </span>
             <span className="flex-1 text-sm">
               {w.name}
-              {!w.available && <span className="block text-muted-foreground text-xs">Coming soon</span>}
+              {!isAvailable(w, suunto) && <span className="block text-muted-foreground text-xs">Coming soon</span>}
             </span>
             <Checkbox aria-label={w.name} checked={value.includes(w.id)} onCheckedChange={(c) => toggle(w.id, c === true)} />
           </label>
@@ -1161,12 +1180,12 @@ function StravaImport({ answers, patch }: { answers: CompleteAnswers; patch: (p:
   )
 }
 
-/** Connexion des montres : COROS par OAuth dans une nouvelle fenêtre, Garmin par la clé Personal API collée ici. */
-function ConnectStep({ answers, patch, sessionId, guideOpen }: StepProps & { sessionId: string | null; guideOpen?: boolean }) {
+/** Connexion des montres : COROS et Suunto par OAuth dans une nouvelle fenêtre, Garmin par la clé Personal API collée ici. */
+function ConnectStep({ answers, patch, sessionId, guideOpen, suunto = false }: StepProps & { sessionId: string | null; guideOpen?: boolean; suunto?: boolean }) {
   const w = answers.wearables ?? []
   const connected = answers.connected ?? []
-  const [opening, setOpening] = useState(false)
-  const [waiting, setWaiting] = useState(false)
+  const [opening, setOpening] = useState<OAuthWatch | null>(null)
+  const [waiting, setWaiting] = useState<OAuthWatch | null>(null)
   const [error, setError] = useState('')
   const [garminOpen, setGarminOpen] = useState(!!guideOpen)
   const [garminPending, setGarminPending] = useState(false)
@@ -1193,7 +1212,7 @@ function ConnectStep({ answers, patch, sessionId, guideOpen }: StepProps & { ses
     if (!sessionId) return
     const sync = async () => {
       const res = await api<{ providers: string[] }>(`/connect/status?session=${sessionId}`).catch(() => null)
-      const found = (res?.providers ?? []).filter((p) => (p === 'coros' || p === 'garmin') && !connected.includes(p))
+      const found = (res?.providers ?? []).filter((p) => connectable(suunto)(p) && !connected.includes(p))
       if (found.length) patch({ connected: [...new Set([...connected, ...found])] })
     }
     void sync()
@@ -1202,46 +1221,46 @@ function ConnectStep({ answers, patch, sessionId, guideOpen }: StepProps & { ses
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [sessionId, connected.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Pendant que la fenêtre COROS est ouverte, on demande au serveur si la connexion a abouti.
+  // Pendant que la fenêtre COROS ou Suunto est ouverte, on demande au serveur si la connexion a abouti.
   useEffect(() => {
     if (!waiting || !sessionId) return
     const t = window.setInterval(async () => {
       const res = await api<{ providers: string[] }>(`/connect/status?session=${sessionId}`).catch(() => null)
-      if (res?.providers.includes('coros')) {
-        patch({ connected: [...new Set([...connected, 'coros'])] })
-        setWaiting(false)
+      if (res?.providers.includes(waiting)) {
+        patch({ connected: [...new Set([...connected, waiting])] })
+        setWaiting(null)
       }
     }, 2000)
-    const stop = window.setTimeout(() => setWaiting(false), 10 * 60_000)
+    const stop = window.setTimeout(() => setWaiting(null), 10 * 60_000)
     return () => {
       window.clearInterval(t)
       window.clearTimeout(stop)
     }
   }, [waiting, sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function connectCoros() {
+  async function connectOAuth(id: OAuthWatch) {
     if (!sessionId) return
     setError('')
-    setOpening(true)
-    // Fenêtre ouverte tout de suite (sinon bloquée par le navigateur), adresse COROS chargée ensuite.
-    const win = window.open('', 'coros-connect', 'width=520,height=720')
+    setOpening(id)
+    // Fenêtre ouverte tout de suite (sinon bloquée par le navigateur), adresse de la marque chargée ensuite.
+    const win = window.open('', `${id}-connect`, 'width=520,height=720')
     try {
-      const { url } = await api<{ url: string }>('/connect/coros/start', { body: { sessionId } })
+      const { url } = await api<{ url: string }>(`/connect/${id}/start`, { body: { sessionId } })
       if (win) win.location.href = url
       else window.open(url, '_blank')
-      setWaiting(true)
+      setWaiting(id)
     } catch (e) {
       win?.close()
       setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setOpening(false)
+      setOpening(null)
     }
   }
 
   return (
     <div className="flex flex-col gap-2">
       {w
-        .filter((id) => id === 'coros' || id === 'garmin')
+        .filter(connectable(suunto))
         .map((id) => {
           const meta = WEARABLES.find((x) => x.id === id)!
           const done = connected.includes(id)
@@ -1258,8 +1277,8 @@ function ConnectStep({ answers, patch, sessionId, guideOpen }: StepProps & { ses
                     ? 'Connected: reading your history'
                     : id === 'garmin'
                       ? 'Paste a Personal API key from Garmin Connect'
-                      : waiting
-                        ? 'Finish connecting in the COROS window…'
+                      : waiting === id
+                        ? `Finish connecting in the ${meta.name} window…`
                         : 'Allow Raice.run to read your workouts'}
                 </span>
               </span>
@@ -1267,9 +1286,15 @@ function ConnectStep({ answers, patch, sessionId, guideOpen }: StepProps & { ses
                 <Badge tone="success">
                   <CheckIcon className="size-3.5" /> Connected
                 </Badge>
-              ) : id === 'coros' ? (
-                <Button type="button" variant={waiting ? 'secondary' : undefined} loading={opening || waiting} disabled={!sessionId} onClick={() => void connectCoros()}>
-                  {waiting ? 'Waiting' : 'Connect'}
+              ) : id === 'coros' || id === 'suunto' ? (
+                <Button
+                  type="button"
+                  variant={waiting === id ? 'secondary' : undefined}
+                  loading={opening === id || waiting === id}
+                  disabled={!sessionId || (!!waiting && waiting !== id)}
+                  onClick={() => void connectOAuth(id)}
+                >
+                  {waiting === id ? 'Waiting' : 'Connect'}
                 </Button>
               ) : (
                 <Button type="button" variant={garminOpen ? 'secondary' : undefined} disabled={!sessionId} onClick={() => setGarminOpen((o) => !o)}>

@@ -166,6 +166,9 @@ export async function migratePlatform() {
       verifier text,
       created_at timestamptz not null default now()
     )`
+  // Suunto : connexion lancée depuis les réglages du compte (pas de parcours d'onboarding).
+  await db`alter table oauth_pending alter column onboarding_session_id drop not null`
+  await db`alter table oauth_pending add column if not exists user_id uuid references users(id) on delete cascade`
   await db`delete from oauth_pending where created_at < now() - interval '1 hour'`
   // Leads : nom et e-mail saisis à la première étape de l'onboarding, avant toute inscription (base des relances).
   await db`

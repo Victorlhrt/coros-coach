@@ -47,7 +47,7 @@ export function SessionWatchPanel({ session }: { session: Session }) {
         : account.loading && !browser
           ? 'Checking your COROS connection…'
           : !connected
-            ? 'Connect COROS in Settings to send this session to your watch. Garmin and Strava can’t receive sessions.'
+            ? 'Connect COROS in Settings to send this session to your watch. Garmin, Suunto and Strava can’t receive sessions yet.'
             : null
 
   return (

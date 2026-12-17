@@ -8,12 +8,13 @@ import { config } from '../config.js'
 import { requireUser, type SessionUser } from './auth.js'
 import { db, getSetting } from './db.js'
 import type { GarminConnection } from './garmin.js'
-import { corosInsights, emptyInsights, garminInsights, hasData, parseToolResult, type ToolCaller, type WatchInsights } from './watch-insights.js'
+import type { SuuntoConnection } from './suunto.js'
+import { corosInsights, emptyInsights, garminInsights, suuntoInsights, hasData, parseToolResult, type ToolCaller, type WatchInsights } from './watch-insights.js'
 
 /**
  * Connexion COROS pendant l'onboarding, par le serveur MCP officiel de COROS (OAuth 2.1, PKCE,
  * enregistrement dynamique du client). Les tokens sont gardés côté serveur, d'abord rattachés au
- * parcours, puis au compte quand il est créé. Garmin, Suunto, Polar : en attente des programmes partenaires.
+ * parcours, puis au compte quand il est créé. Garmin : clé Personal API (garmin.ts) ; Suunto : API partenaire (suunto.ts).
  */
 export const connectRoutes = new Hono()
 
@@ -190,7 +191,7 @@ connectRoutes.get('/insights', async (c) => {
   if (!session) return c.json({ error: 'Onboarding session not found' }, 404)
   const rows = await db<{ id: string; provider: string; user_id: string | null; onboarding_session_id: string | null; tokens: OAuthTokens }[]>`
     select id, provider, user_id, onboarding_session_id, tokens from wearable_connections where onboarding_session_id = ${sessionId} order by updated_at desc`
-  const conn = rows.find((r) => r.provider === 'coros') ?? rows.find((r) => r.provider === 'garmin')
+  const conn = rows.find((r) => r.provider === 'coros') ?? rows.find((r) => r.provider === 'garmin') ?? rows.find((r) => r.provider === 'suunto')
   if (!conn) return c.json({ error: 'No watch connected yet' }, 404)
   const provider = conn.provider as WatchInsights['source']
 
@@ -199,7 +200,13 @@ connectRoutes.get('/insights', async (c) => {
 
   let pending = pendingInsights.get(sessionId)
   if (!pending) {
-    pending = (provider === 'coros' ? withCorosTools(conn, (call) => corosInsights(call)) : garminInsights(conn as unknown as GarminConnection))
+    pending = (
+      provider === 'coros'
+        ? withCorosTools(conn, (call) => corosInsights(call))
+        : provider === 'suunto'
+          ? suuntoInsights(conn as unknown as SuuntoConnection)
+          : garminInsights(conn as unknown as GarminConnection)
+    )
       .catch((e: unknown) => {
         console.error(`[insights] ${provider}`, e instanceof Error ? e.message : e)
         return emptyInsights(provider)

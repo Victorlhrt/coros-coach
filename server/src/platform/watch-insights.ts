@@ -8,7 +8,7 @@ import type { GarminConnection } from './garmin.js'
  * par connect.ts. Toute lecture en échec donne des null, jamais une erreur.
  */
 
-export type WatchProvider = 'coros' | 'garmin'
+export type WatchProvider = 'coros' | 'garmin' | 'suunto'
 export type BestLabel = '5 km' | '10 km' | 'Half' | 'Marathon'
 export type WatchBest = { label: BestLabel; meters: number; seconds: number; date: string | null }
 export type WatchInsights = {
@@ -291,6 +291,17 @@ export async function garminInsights(connection: GarminConnection, now = new Dat
     return [] as RunLike[]
   })
   return buildInsights('garmin', { recent: runs, bests: bestsFromRuns(runs) }, now)
+}
+
+// --- Suunto : fetchSuuntoRuns (server/src/platform/suunto.ts, API partenaire OAuth) ---
+
+export async function suuntoInsights(connection: import('./suunto.js').SuuntoConnection, now = new Date()): Promise<WatchInsights> {
+  const { fetchSuuntoRuns } = await import('./suunto.js')
+  const runs = await fetchSuuntoRuns(connection, 365).catch((e: unknown) => {
+    console.error('[insights] lecture Suunto', e instanceof Error ? e.message : e)
+    return [] as RunLike[]
+  })
+  return buildInsights('suunto', { recent: runs, bests: bestsFromRuns(runs) }, now)
 }
 
 /** Résultat d'un outil MCP : `structuredContent`, sinon le texte (JSON si possible), comme src/lib/coros/client.ts. */

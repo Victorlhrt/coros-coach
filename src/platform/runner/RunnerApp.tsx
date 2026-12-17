@@ -66,6 +66,7 @@ import { MobileSubNav, MobileTabBar } from './MobileTabBar'
 import { Integrations } from './Integrations'
 import { StravaImport } from './StravaImport'
 import { useGarminConnected } from '@/lib/garmin/client'
+import { useSuuntoConnected } from '@/lib/suunto/client'
 import { LeaderboardPage, useRunSync } from './Leaderboard'
 import { Panel as RPanel, PanelHeader as RPanelHeader } from '@/components/raice/panel'
 import { TrackLoader } from '@/components/raice/track-loader'
@@ -581,14 +582,15 @@ type Shoe = { brand: string; model: string; km: number; rotation: boolean; defau
 function EquipmentPage() {
   const { data, isPending } = useOverview()
   const garminConnected = useGarminConnected()
+  const suuntoConnected = useSuuntoConnected()
   const [editing, setEditing] = useState<number | 'new' | null>(null)
   if (isPending) return null
   const a = data?.answers as (CompleteAnswers & { shoes?: Shoe[] }) | null | undefined
   if (!a) return <NoOnboarding />
   const g = a.gear
   const shoes: Shoe[] = data?.shoes ?? a.shoes ?? (g?.brand ? [{ brand: g.brand, model: g.model, km: g.shoeKm, rotation: g.rotation }] : [])
-  // Garmin connecté par clé Personal API depuis les réglages : affiché même s'il n'avait pas été coché à l'onboarding.
-  const watches = [...new Set([...(a.wearables ?? []).filter((w) => w !== 'none'), ...(garminConnected ? ['garmin'] : [])])]
+  // Garmin ou Suunto connecté depuis les réglages : affiché même s'il n'avait pas été coché à l'onboarding.
+  const watches = [...new Set([...(a.wearables ?? []).filter((w) => w !== 'none'), ...(garminConnected ? ['garmin'] : []), ...(suuntoConnected ? ['suunto'] : [])])]
   return (
     <>
       <PageTitle title="Equipment" />

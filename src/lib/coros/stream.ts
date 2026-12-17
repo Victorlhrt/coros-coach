@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { GARMIN_PREFIX, isGarminId } from '@/lib/garmin/merge'
+import { isSuuntoId, suuntoStreamPath } from '@/lib/suunto/client'
 import { api } from '@/platform/api'
 import { corosRead } from './client'
 
@@ -61,6 +62,7 @@ export function findUrl(node: unknown): string | null {
 }
 
 async function fetchStream(labelId: string, sportType: number): Promise<ActivityStream | null> {
+  if (isSuuntoId(labelId)) return api<ActivityStream | null>(suuntoStreamPath(labelId))
   if (isGarminId(labelId)) return api<ActivityStream | null>(`/account/garmin/activities/${encodeURIComponent(labelId.replace(GARMIN_PREFIX, ''))}/stream`)
   const raw = await corosRead('queryActivityFitFileDownloadUrls', { labelId, sportType })
   const url = findUrl(raw)

@@ -21,6 +21,7 @@ import { normalizeActivities } from '@/lib/coros/activities'
 import { useActivityHistory } from '@/lib/coros/activity-hooks'
 import { profileFromRuns } from '@/lib/coach/profile-from-runs'
 import { useGarminConnected } from '@/lib/garmin/client'
+import { useSuuntoConnected } from '@/lib/suunto/client'
 import { useHasImportedRuns } from '@/lib/strava/imported'
 import { mergeRecords } from '@/lib/coach/records'
 import { useCorosAuth } from '@/lib/coros/auth-store'
@@ -66,11 +67,12 @@ export function OnboardingPage() {
   const store = usePlan()
   const coros = useCorosAuth((s) => s.connected)
   const garmin = useGarminConnected()
+  const suunto = useSuuntoConnected()
   const imported = useHasImportedRuns()
   const history = useActivityHistory()
-  const connected = coros || garmin || imported
+  const connected = coros || garmin || suunto || imported
   // COROS : lecture complète (forme, récupération, prédictions de la montre) ; sinon, calcul à partir des sorties.
-  const source = coros ? 'COROS' : garmin ? 'Garmin' : imported ? 'Strava' : 'watch'
+  const source = coros ? 'COROS' : garmin ? 'Garmin' : suunto ? 'Suunto' : imported ? 'Strava' : 'watch'
   const [goal, setGoal] = useState<Goal>({ ...DEFAULT_GOAL, ...store.goal })
   const [targetText, setTargetText] = useState(goal.targetTime ? formatClock(goal.targetTime) : '')
   const [progress, setProgress] = useState<Progress | null>(null)
@@ -228,7 +230,7 @@ export function OnboardingPage() {
         >
           {readCoros.isPending ? <TextShimmer>Reading your data…</TextShimmer> : store.profile ? 'Re-read my data' : `Read my ${source} data`}
         </Button>
-        {!connected && <p className="mt-2 text-xs text-muted-foreground">Connect COROS or Garmin in Settings.</p>}
+        {!connected && <p className="mt-2 text-xs text-muted-foreground">Connect COROS, Garmin or Suunto in Settings.</p>}
         {readCoros.error && <p className="mt-2 text-sm text-destructive">{claudeErrorMessage(readCoros.error)}</p>}
       </Card>
         <CourseCard goal={goal} update={update} />

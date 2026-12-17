@@ -7,7 +7,7 @@ import { formatDuration, type Performance } from './estimate'
 
 export type WatchBest = { label: '5 km' | '10 km' | 'Half' | 'Marathon'; meters: number; seconds: number; date: string | null }
 export type WatchInsights = {
-  source: 'coros' | 'garmin'
+  source: 'coros' | 'garmin' | 'suunto'
   weeklyKm: number | null
   runsPerWeek: number | null
   longestRunKm: number | null
@@ -22,7 +22,7 @@ export type WatchInsights = {
   fetchedAt: string
 }
 
-export const watchName = (w: Pick<WatchInsights, 'source'> | null | undefined) => (w?.source === 'garmin' ? 'Garmin' : 'COROS')
+export const watchName = (w: Pick<WatchInsights, 'source'> | null | undefined) => (w?.source === 'garmin' ? 'Garmin' : w?.source === 'suunto' ? 'Suunto' : 'COROS')
 
 export function hasInsights(w: WatchInsights) {
   return w.weeklyKm !== null || w.longestRunKm !== null || w.bests.length > 0 || w.vo2max !== null || w.thresholdPace !== null

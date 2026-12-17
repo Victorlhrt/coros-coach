@@ -118,7 +118,7 @@ export function LeaderboardPage() {
 
       {!connected && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-dashed px-5 py-4 text-sm">
-          <p className="text-muted-foreground">Connect your COROS or Garmin watch so your runs count in the rankings.</p>
+          <p className="text-muted-foreground">Connect your COROS, Garmin or Suunto watch so your runs count in the rankings.</p>
           <LinkButton asChild variant="secondary" size="sm">
             <Link to="/account/settings">Connect a watch</Link>
           </LinkButton>
