@@ -33,7 +33,7 @@ const LOGOS: Record<string, string> = {
   garmin: 'garmin.svg',
   apple: 'apple.svg',
   polar: 'polar.svg',
-  suunto: 'suunto.svg',
+  suunto: 'suunto.png',
   strava: 'strava.svg',
   fitbit: 'fitbit.svg',
   huawei: 'huawei.svg',
