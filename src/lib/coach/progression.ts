@@ -14,6 +14,18 @@ export interface PlannedWeek {
   longRunKm: number
 }
 
+const isTrail = (goal: Pick<Goal, 'distance' | 'terrain'>) => goal.distance === 'trail' || goal.terrain === 'trail'
+
+function longRunMax(goal: Pick<Goal, 'distance' | 'courseKm' | 'terrain'>) {
+  return isTrail(goal) ? Math.min(35, Math.max(16, (goal.courseKm ?? 10) * 0.6)) : (LONG_MAX[goal.distance] ?? 32)
+}
+
+/** Plus grosse semaine possible avec la limite de distance en semaine, ou null sans limite. */
+export function reachableWeekKm(goal: Pick<Goal, 'distance' | 'courseKm' | 'terrain' | 'days' | 'longRunDay' | 'maxWeekdayKm'>) {
+  const room = roomOutsideLongRun(goal)
+  return room === null ? null : Math.floor(room + longRunMax(goal))
+}
+
 const half = (n: number) => Math.round(n * 2) / 2
 
 /**
@@ -26,7 +38,7 @@ const half = (n: number) => Math.round(n * 2) / 2
  */
 export function planVolumes(weeks: number, goal: Pick<Goal, 'distance' | 'courseKm' | 'currentWeeklyKm' | 'peakWeeklyKm' | 'terrain'> & Partial<Pick<Goal, 'days' | 'longRunDay' | 'maxWeekdayKm'>>): PlannedWeek[] {
   const raceKm = goal.courseKm ?? GOAL_KM[goal.distance] ?? 10
-  const trail = goal.distance === 'trail' || goal.terrain === 'trail'
+  const trail = isTrail(goal)
   const start = goal.currentWeeklyKm && goal.currentWeeklyKm > 0 ? goal.currentWeeklyKm : Math.max(10, (goal.peakWeeklyKm ?? 30) * 0.5)
   const peak = Math.max(goal.peakWeeklyKm ?? start, start)
   const taper = weeks <= 6 ? 1 : raceKm >= 30 ? 2 : 1
@@ -35,7 +47,7 @@ export function planVolumes(weeks: number, goal: Pick<Goal, 'distance' | 'course
   if (weeks >= 10) for (let w = 4; w < build; w += 4) recovery.add(w)
   else if (weeks >= 7 && build >= 5) recovery.add(Math.ceil(build / 2) + 1)
   const steps = Array.from({ length: build }, (_, i) => i + 1).filter((w) => w > 1 && !recovery.has(w)).length
-  const longMax = trail ? Math.min(35, Math.max(16, raceKm * 0.6)) : (LONG_MAX[goal.distance] ?? 32)
+  const longMax = longRunMax(goal)
   const ratio = trail ? 0.4 : 0.35
 
   const room = roomOutsideLongRun(goal)

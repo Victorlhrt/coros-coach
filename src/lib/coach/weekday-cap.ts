@@ -9,14 +9,14 @@ export function weekdayCap(goal: Pick<Goal, 'maxWeekdayKm'> | null, date: string
   return goal?.maxWeekdayKm && weekday(date) < 5 ? goal.maxWeekdayKm : null
 }
 
-/**
- * Kilomètres possibles dans une semaine en dehors de la sortie longue, ou null sans limite
- * (pas de plafond, ou une autre sortie le week-end peut absorber le volume).
- */
-export function roomOutsideLongRun(goal: Partial<CapGoal>) {
-  if (!goal.maxWeekdayKm || !goal.days) return null
-  const others = goal.days.filter((d) => d !== goal.longRunDay)
-  return others.some((d) => d >= 5) ? null : others.length * goal.maxWeekdayKm
+/** Deuxième sortie du week-end : pas une autre sortie longue collée à la vraie. */
+const OTHER_WEEKEND_KM = 12
+
+/** Kilomètres possibles dans une semaine en dehors de la sortie longue, ou null sans plafond. */
+export function roomOutsideLongRun(goal: Partial<CapGoal>, days = goal.days) {
+  const cap = goal.maxWeekdayKm
+  if (!cap || !days) return null
+  return days.filter((d) => d !== goal.longRunDay).reduce((a, d) => a + (d < 5 ? cap : Math.max(cap, OTHER_WEEKEND_KM)), 0)
 }
 
 /** Structure : le volume de la semaine tient dans les sorties de semaine plafonnées et la sortie longue. */
@@ -27,7 +27,7 @@ export function checkWeekdayRoom(weeks: Skeleton['weeks'], goal: CapGoal) {
     .filter((w) => w.phase !== 'race' && w.targetKm > (room + w.longRunKm) * 1.05)
     .map(
       (w) =>
-        `Semaine ${w.number} : ${w.targetKm} km ne tiennent pas avec des sorties de ${goal.maxWeekdayKm} km maximum en semaine (${room} km) et une sortie longue de ${w.longRunKm} km. Baisse targetKm à ${Math.floor(room + w.longRunKm)} km ou allonge la sortie longue si la progression le permet.`,
+        `Semaine ${w.number} : ${w.targetKm} km ne tiennent pas avec des sorties de ${goal.maxWeekdayKm} km maximum en semaine (${room} km possibles hors sortie longue) et une sortie longue de ${w.longRunKm} km. Baisse targetKm à ${Math.floor(room + w.longRunKm)} km ou allonge la sortie longue si la progression le permet.`,
     )
 }
 

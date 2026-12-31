@@ -1,3 +1,4 @@
+import { reachableWeekKm } from './progression'
 import { DISTANCES_FR as DISTANCES, TERRAINS_FR as TERRAINS, type Goal, type Profile, type Zone } from './schema'
 import { WEEKDAYS_FR as WEEKDAYS, formatDayFr as formatDay } from './dates'
 import { formatClock, formatPace } from './format'
@@ -94,6 +95,7 @@ export function describeTrail(goal: Goal) {
 }
 
 export function describeGoal(goal: Goal) {
+  const peak = goal.peakWeeklyKm ? Math.min(goal.peakWeeklyKm, reachableWeekKm(goal) ?? Infinity) : null
   const distance = goal.courseKm ?? goal.course?.distanceKm
   const lines = [
     `Objectif : ${DISTANCES[goal.distance]}${distance && (goal.distance === 'trail' || goal.course) ? ` (${distance} km)` : ''}`,
@@ -109,8 +111,8 @@ export function describeGoal(goal: Goal) {
     goal.currentWeeklyKm
       ? `Volume actuel : ${goal.currentWeeklyKm} km/semaine. C’est le point de départ : la semaine 1 doit être proche de ce volume (jamais une baisse brutale), puis progresser.`
       : 'Volume actuel : inconnu, pars prudemment.',
-    goal.peakWeeklyKm
-      ? `Volume de pointe visé : ${goal.peakWeeklyKm} km/semaine (recommandé au coureur et accepté). Atteins ce volume pour la semaine la plus chargée avant l’affûtage : c’est un objectif, pas un plafond lointain. Monte de +10 % par semaine, ou jusqu’à +5 km depuis un petit volume.`
+    peak
+      ? `Volume de pointe visé : ${peak} km/semaine (recommandé au coureur et accepté). Atteins ce volume pour la semaine la plus chargée avant l’affûtage : c’est un objectif, pas un plafond lointain. Monte de +10 % par semaine, ou jusqu’à +5 km depuis un petit volume.`
       : '',
     describeCourse(goal),
     describeTrail(goal),

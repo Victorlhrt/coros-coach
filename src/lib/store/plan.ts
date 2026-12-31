@@ -99,6 +99,13 @@ export function doneIds(s: Pick<PlanState, 'links' | 'feedback'>) {
   return new Set([...Object.entries(s.links).flatMap(([id, l]) => (l.labelId ? [id] : [])), ...Object.keys(s.feedback)])
 }
 
+/** Bilan pas encore appliqué, écrit pour une semaine qui vient de changer : à refaire. */
+function withoutPending(reviews: Record<number, Review>, week: number) {
+  if (reviews[week]?.status !== 'pending') return reviews
+  const { [week]: _outdated, ...rest } = reviews
+  return rest
+}
+
 const EMPTY_SYNC: CorosSync = { planId: null, created: false, synced: {} }
 
 export const usePlan = create<PlanState>()(
@@ -173,7 +180,10 @@ export const usePlan = create<PlanState>()(
               if (c.action !== 'add') sessions = sessions.filter((x) => x.date !== c.date || x.type === 'strength')
               if (c.session) sessions = [...sessions, ...withIds([c.session])]
             }
-            return { ...w, sessions: [...sessions].sort((a, b) => a.date.localeCompare(b.date)) }
+            // Séance en plus remplacée ou retirée par le bilan : la semaine redevient une semaine normale.
+            const { extra, ...rest } = w
+            const kept = extra && sessions.some((x) => x.id === extra.id)
+            return { ...rest, ...(kept ? { extra } : {}), sessions: [...sessions].sort((a, b) => a.date.localeCompare(b.date)) }
           })
           return { plan: { ...s.plan, weeks } }
         }),
@@ -182,11 +192,18 @@ export const usePlan = create<PlanState>()(
         const week = s.plan?.weeks.find((w) => w.number === number)
         const next = week && addExtraRun(week, s.zones, s.goal, date, today(), doneIds(s))
         if (!s.plan || !next) return false
-        set({ plan: { ...s.plan, weeks: s.plan.weeks.map((w) => (w === week ? next : w)) } })
+        set({ plan: { ...s.plan, weeks: s.plan.weeks.map((w) => (w === week ? next : w)) }, reviews: withoutPending(s.reviews, number) })
         return true
       },
       removeExtraRun: (number) =>
-        set((s) => (s.plan ? { plan: { ...s.plan, weeks: s.plan.weeks.map((w) => (w.number === number ? removeExtraRun(w, today(), doneIds(s)) : w)) } } : s)),
+        set((s) =>
+          s.plan
+            ? {
+                plan: { ...s.plan, weeks: s.plan.weeks.map((w) => (w.number === number ? removeExtraRun(w, today(), doneIds(s)) : w)) },
+                reviews: withoutPending(s.reviews, number),
+              }
+            : s,
+        ),
       setLinks: (links) => set((s) => ({ links: { ...s.links, ...links } })),
       setRecords: (records) => set({ records }),
       setFeedback: (sessionId, feedback) =>

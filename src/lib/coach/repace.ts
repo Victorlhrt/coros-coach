@@ -63,16 +63,19 @@ export function fixPaces(plan: Plan, zones: Zone[], goal: Goal | null, from: str
 
 function mapPlan(plan: Plan, from: string, fn: (session: Session) => Session) {
   const changed: string[] = []
+  const apply = (s: Session) => {
+    if (s.date < from || s.type === 'race' || s.type === 'strength') return s
+    const next = fn(s)
+    if (next !== s) changed.push(s.date)
+    return next
+  }
   const weeks = plan.weeks.map((w) => ({
     ...w,
-    sessions: w.sessions.map((s) => {
-      if (s.date < from || s.type === 'race' || s.type === 'strength') return s
-      const next = fn(s)
-      if (next !== s) changed.push(s.date)
-      return next
-    }),
+    sessions: w.sessions.map(apply),
+    // Versions gardées pour annuler la séance en plus : mêmes allures que les séances raccourcies.
+    ...(w.extra ? { extra: { ...w.extra, originals: w.extra.originals.map(apply) } } : {}),
   }))
-  return { plan: changed.length ? { ...plan, weeks } : plan, changed }
+  return { plan: changed.length ? { ...plan, weeks } : plan, changed: [...new Set(changed)] }
 }
 
 /**

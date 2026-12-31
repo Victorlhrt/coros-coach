@@ -5,6 +5,7 @@ import { AdjustmentSchema, type Adjustment, type Goal, type Plan, type Profile, 
 import { checkAdjustment, describeTrend, type Trend } from './guardrails'
 import { goalPace } from './repace'
 import { validateSessions } from './validate'
+import { checkWeekdayCap } from './weekday-cap'
 import type { RaceRecord } from './vdot'
 
 function describeSession(s: Session) {
@@ -30,8 +31,9 @@ export async function proposeAdjustment(params: {
   if (!week) throw new Error('No plan week covers today.')
 
   const remaining = week.sessions.filter((s) => s.date >= from)
+  // Jours habituels, et jours déjà occupés (une séance en plus peut tomber un autre jour).
   const allowed: string[] = []
-  for (let d = from; d <= week.end; d = addDays(d, 1)) if (goal.days.includes(weekday(d))) allowed.push(d)
+  for (let d = from; d <= week.end; d = addDays(d, 1)) if (goal.days.includes(weekday(d)) || remaining.some((s) => s.date === d)) allowed.push(d)
 
   const dump = Object.entries(recent)
     .map(([tool, value]) => `### ${tool}\n${JSON.stringify(value).slice(0, 12000)}`)
@@ -87,6 +89,7 @@ Si tout va bien, renvoie une liste de changements vide et dis-le dans summary.`,
       }
       const sessions = a.changes.flatMap((c) => (c.session ? [c.session] : []))
       errors.push(...validateSessions(sessions, allowedSet, 'Ajustement', { zones, goalPace: goalPace(goal) }))
+      errors.push(...checkWeekdayCap(sessions, goal, zones, 'Ajustement'))
       errors.push(...checkAdjustment(a, trend, remaining, zones))
       return errors
     },

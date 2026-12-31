@@ -7,10 +7,27 @@ import { addExtraRun, canRemoveExtraRun, extraRunDays, suggestExtraDay } from '@
 import { formatDistance } from '@/lib/coach/format'
 import { sessionTotals, weekMeters } from '@/lib/coach/metrics'
 import type { Week } from '@/lib/coach/schema'
+import { pushDays } from '@/lib/coros/sync'
 import { doneIds, usePlan } from '@/lib/store/plan'
 import { useSettings } from '@/lib/store/settings'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
+
+/**
+ * Met la montre à jour après un ajout ou un retrait : la séance en plus, et les jours modifiés déjà envoyés.
+ * Un jour redevenu vide part en repos. Rien à faire si le plan n'est pas sur COROS.
+ */
+async function updateWatch(extraDate: string, changed: string[], added: boolean) {
+  const { plan, coros } = usePlan.getState()
+  const dates = [...(added || coros.synced[extraDate] !== undefined ? [extraDate] : []), ...changed.filter((d) => coros.synced[d] !== undefined)].filter((d) => d >= today())
+  if (!plan || !coros.created || !dates.length) return toast.success(added ? 'Extra run added' : 'Extra run removed, your other runs are back to normal')
+  try {
+    if (await pushDays(plan, dates, added ? 'your extra run' : 'your week without the extra run')) toast.success('Week updated, on your watch too')
+    else toast.success(added ? 'Extra run added in the app only' : 'Removed in the app only: it is still on your watch')
+  } catch (err) {
+    toast.error(err)
+  }
+}
 
 /**
  * « Add a run » : une séance facile en plus, décidée au dernier moment pour une semaine donnée. On montre ce qui
@@ -29,8 +46,10 @@ export function ExtraRunButton({ week }: { week: Week }) {
         variant="outline"
         size="sm"
         onClick={() => {
+          const extra = week.extra!
+          const date = week.sessions.find((s) => s.id === extra.id)?.date
           removeExtraRun(week.number)
-          toast.success('Extra run removed, your other runs are back to normal')
+          if (date) void updateWatch(date, extra.originals.map((s) => s.date), false)
         }}
       >
         <X /> Remove extra run
@@ -57,8 +76,10 @@ function ExtraRunDialog({ week, now, done, onClose }: { week: Week; now: string;
   const before = new Map(week.sessions.map((s) => [s.id, sessionTotals(s, zones).meters]))
 
   const confirm = () => {
-    if (add(week.number, date)) toast.success('Extra run added. Send the week to your watch again to update it.')
+    const changed = next?.extra?.originals.map((s) => s.date) ?? []
+    const ok = add(week.number, date)
     onClose()
+    if (ok) void updateWatch(date, changed, true)
   }
 
   return (

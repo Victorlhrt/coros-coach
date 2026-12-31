@@ -18,7 +18,7 @@ import { goalPace } from './repace'
 import { validateSessions } from './validate'
 import { sessionTotals } from './metrics'
 import { planVolumes } from './progression'
-import { checkWeekdayCap, checkWeekdayRoom, overWeekdayCap } from './weekday-cap'
+import { checkWeekdayCap, checkWeekdayRoom, overWeekdayCap, roomOutsideLongRun } from './weekday-cap'
 import type { RaceRecord } from './vdot'
 
 /** Profil coureur extrait des réponses brutes de COROS (formats non documentés → on laisse Claude lire). */
@@ -172,7 +172,9 @@ Rédige aussi la stratégie de course (raceStrategy) en t’appuyant sur le parc
           errors.push(...checkVolumes(s.weeks, goal.currentWeeklyKm))
           // Dernière tentative : un pic un peu court ne fait pas échouer toute la génération.
           if (!last) errors.push(...checkPeak(s.weeks, goal.peakWeeklyKm ?? null))
-          errors.push(...checkLongRuns(s.weeks), ...checkWeekdayRoom(s.weeks, goal))
+          errors.push(...checkLongRuns(s.weeks))
+          // Comme le pic : ne fait pas échouer la dernière tentative.
+          if (!last) errors.push(...checkWeekdayRoom(s.weeks, goal))
         }
         if (trail) errors.push(...checkGains(s.weeks, goal.currentWeeklyGain ?? null))
         if (slots.length <= 6 && s.weeks.some((w) => w.phase === 'base')) errors.push(`Plan de ${slots.length} semaines : pas de phase base, commence en build.`)
@@ -187,6 +189,9 @@ Rédige aussi la stratégie de course (raceStrategy) en t’appuyant sur le parc
       w.targetKm = v.targetKm
       w.longRunKm = v.longRunKm
     })
+  // Plan commencé en milieu de semaine : la semaine 1 ne garde que ce qui tient dans les jours restants.
+  const firstRoom = roomOutsideLongRun(goal, availableDates(slots[0], goal).map(weekday))
+  if (firstRoom !== null) skeleton.weeks[0].targetKm = Math.min(skeleton.weeks[0].targetKm, Math.round(firstRoom + skeleton.weeks[0].longRunKm))
   draft.skeleton = skeleton
   saveDraft(draft)
 
@@ -242,7 +247,7 @@ ${trail ? 'Plan trail : renseigne elevationGain pour chaque séance (0 sur le pl
               // (volume, qualité, D+) ne bloquent plus, plutôt que de faire échouer toute la génération.
               if (last) {
                 fitWeekVolume(w, got.sessions, zones)
-                for (const { session, km, cap } of overWeekdayCap(got.sessions, goal, zones)) scaleSession(session, cap - km, zones)
+                for (const { session, cap } of overWeekdayCap(got.sessions, goal, zones)) trimToCap(session, cap, zones)
               }
               const soft = [...checkWeekTotals(w, got.sessions, zones), ...checkWeekdayCap(got.sessions, goal, zones, `Semaine ${w.number}`), ...checkQuality(w, got.sessions, slots.length), ...(trail ? checkWeekGain(w, got.sessions) : [])]
               if (!last) errors.push(...soft)
@@ -431,6 +436,20 @@ export function scaleSession(s: SessionInput, deltaKm: number, zones: Zone[]) {
     })
   s.title = fix(s.title)
   s.description = fix(s.description)
+}
+
+/** Ramène une séance sous `cap` km : échauffement, retour au calme et footing d'abord, puis des répétitions en moins. */
+export function trimToCap(s: SessionInput, cap: number, zones: Zone[]) {
+  const over = () => sessionTotals({ ...s, id: '' }, zones).meters / 1000 - cap
+  if (over() > 0) scaleSession(s, -over(), zones)
+  while (over() > 0.3) {
+    const sets = s.blocks.filter((b) => b.kind === 'repeat').sort((a, b) => b.repeats - a.repeats)[0]
+    if (!sets || sets.repeats <= 1) return
+    const label = new RegExp(`\\b${sets.repeats}(\\s?[×x]\\s?)`, 'g')
+    sets.repeats--
+    s.title = s.title.replace(label, `${sets.repeats}$1`)
+    s.description = s.description.replace(label, `${sets.repeats}$1`)
+  }
 }
 
 /** Les séances d'une semaine doivent correspondre au volume prévu par la structure (±15 % par défaut). */

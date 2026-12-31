@@ -15,6 +15,7 @@ import { clearDraft, extractProfile, generatePlan, isGenerating, loadDraft, mark
 import { DISTANCES, type Goal, type GoalDistance, type Profile } from '@/lib/coach/schema'
 import type { CourseProfile } from '@/lib/coach/gpx'
 import { bestVdot, thresholdPace } from '@/lib/coach/vdot'
+import { reachableWeekKm } from '@/lib/coach/progression'
 import { computeVolume } from '@/lib/coach/volume'
 import { zonesFromThreshold } from '@/lib/coach/zones'
 import { normalizeActivities } from '@/lib/coros/activities'
@@ -114,6 +115,7 @@ export function OnboardingPage() {
     if (Object.keys(patch).length) update(patch)
   }, [answers]) // eslint-disable-line react-hooks/exhaustive-deps
   const weeks = planWeeks(goal.raceDate)
+  const reachable = reachableWeekKm(goal)
   const prediction = PREDICTION_KEY[goal.distance] && store.profile?.predictions[PREDICTION_KEY[goal.distance]!]
 
   const readCoros = useMutation({
@@ -270,7 +272,7 @@ export function OnboardingPage() {
           />
           <p className="mt-1.5 text-sm text-muted-foreground">
             {goal.peakWeeklyKm && goal.currentWeeklyKm
-              ? `Your plan: from ${goal.currentWeeklyKm} km a week now to ${goal.peakWeeklyKm} km in the biggest week (a few weeks before the race), about ${Math.round((goal.currentWeeklyKm + goal.peakWeeklyKm) / 2)} km a week on average.`
+              ? `Your plan: from ${goal.currentWeeklyKm} km a week now to ${Math.min(goal.peakWeeklyKm, reachable ?? Infinity)} km in the biggest week (a few weeks before the race), about ${Math.round((goal.currentWeeklyKm + Math.min(goal.peakWeeklyKm, reachable ?? Infinity)) / 2)} km a week on average.`
               : 'The most km you’ll run in a single week, a few weeks before the race. Leave empty to let the coach decide.'}
             {recommendedPeak && goal.peakWeeklyKm !== recommendedPeak ? ` Recommended: ${recommendedPeak} km.` : ''}
           </p>
@@ -345,6 +347,11 @@ export function OnboardingPage() {
             onChange={(e) => update({ maxWeekdayKm: Number(e.target.value.replace(',', '.')) || null })}
           />
           <p className="mt-1.5 text-sm text-muted-foreground">Monday to Friday, warm-up included. Your long run is not limited: it takes the extra volume.</p>
+          {reachable !== null && Math.max(goal.peakWeeklyKm ?? 0, goal.currentWeeklyKm ?? 0) > reachable && (
+            <p role="status" className="mt-1.5 text-sm text-amber-500">
+              With this limit and {goal.days.length} running days, your biggest week can’t go over {reachable} km. Add a day or raise the limit to run more.
+            </p>
+          )}
         </Field>
 
         <label className="flex items-center justify-between gap-4">
