@@ -71,7 +71,9 @@ export function addExtraRun(week: Week, zones: Zone[], goal: Goal | null, date: 
   }
   // La sortie longue reste la plus longue de la semaine.
   const others = Math.max(0, ...week.sessions.filter((s) => s !== long).map((s) => km(s, zones)))
-  const longFree = (part: number) => (long ? Math.max(0, Math.min(km(long, zones) * part, km(long, zones) - others)) : 0)
+  const longKm = long ? km(long, zones) : 0
+  const longMin = long ? Math.max(others, km(shortened(long, longKm, zones), zones)) : 0
+  const longFree = (part: number) => Math.max(0, Math.min(longKm * part, longKm - longMin))
   const sizeWith = (cut: number) => levelFor((l) => freed(l) + cut >= l)
   /** Plus petite part de sortie longue qui donne une séance de `size` km, dans la limite `max`. */
   const cutFor = (size: number, max: number) => Math.min(max, Math.max(0, size - freed(size)))
@@ -95,6 +97,7 @@ export function addExtraRun(week: Week, zones: Zone[], goal: Goal | null, date: 
   // Taille exacte : ce que les autres séances ont vraiment rendu une fois arrondies, pour garder le même total.
   const total = (list: Session[]) => list.reduce((a, s) => a + km(s, zones), 0)
   const extraKm = Math.min(cap, Math.round((total(week.sessions) - total(sessions)) * 10) / 10)
+  if (extraKm < MIN_KM - 0.3) return null
   const extra: Session = {
     id: crypto.randomUUID(),
     date,
