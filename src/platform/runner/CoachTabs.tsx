@@ -10,6 +10,7 @@ import { Panel, PanelFooter, PanelHeader, PanelSection } from '@/components/raic
 import { RefreshButton } from '@/components/raice/stretch-refresh'
 import { WeekPicker, type PickerDay } from '@/components/raice/week-picker'
 import { TypeBadge } from '@/components/TypeBadge'
+import { ExtraRunButton } from './ExtraRun'
 import { WeekView } from './WeekView'
 import { CoachAvatar } from '../onboarding/CoachAvatar'
 import { WorkoutChart } from '@/components/WorkoutChart'
@@ -150,11 +151,14 @@ function ThisWeek({ week, now }: { week: Week; now: string }) {
         title={`Week ${week.number} · ${PHASE_LABEL[week.phase]}`}
         subtitle={`${formatDay(days[0], { day: 'numeric', month: 'short' })} – ${formatDay(days[6], { day: 'numeric', month: 'short' })}`}
         actions={
-          <Button asChild variant="outline" size="sm">
-            <Link to={ROUTES.adjust}>
-              <Wand2 /> Adjust my week
-            </Link>
-          </Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <ExtraRunButton week={week} />
+            <Button asChild variant="outline" size="sm">
+              <Link to={ROUTES.adjust}>
+                <Wand2 /> Adjust my week
+              </Link>
+            </Button>
+          </div>
         }
       />
       <div className="border-t">
@@ -377,6 +381,7 @@ export function PlanTab() {
           subtitle={`${PHASE_LABEL[week.phase]} · ${formatDistance(volumes[week.number - 1], units, 0)}${week.targetGain ? ` · ${week.targetGain.toLocaleString('en-GB')} m D+` : ''} planned · ${week.sessions.length} session${week.sessions.length > 1 ? 's' : ''}`}
           actions={
             <>
+              <ExtraRunButton key={week.number} week={week} />
               <Button variant="outline" size="icon" aria-label="Previous week" disabled={week.number <= 1} onClick={() => goWeek(week.number - 1)}>
                 <ChevronLeft />
               </Button>

@@ -55,6 +55,8 @@ export interface Week {
   /** Trail : D+ hebdomadaire visé (m). */
   targetGain?: number
   sessions: Session[]
+  /** Séance ajoutée par le coureur cette semaine, et version d'origine des séances raccourcies pour elle. */
+  extra?: { id: string; originals: Session[] }
 }
 
 export interface Plan {
@@ -108,6 +110,8 @@ export interface Goal {
   /** Jours disponibles, 0 = lundi … 6 = dimanche */
   days: number[]
   longRunDay: number
+  /** Distance maximale d'une sortie du lundi au vendredi, hors sortie longue (km) ; absent : pas de limite. */
+  maxWeekdayKm?: number | null
   strength: boolean
 }
 

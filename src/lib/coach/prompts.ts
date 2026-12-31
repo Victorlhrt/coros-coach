@@ -103,6 +103,9 @@ export function describeGoal(goal: Goal) {
     `Jours disponibles : ${goal.days.map((d) => WEEKDAYS[d]).join(', ')}`,
     `Jour de sortie longue : ${WEEKDAYS[goal.longRunDay]}`,
     `Renforcement : ${goal.strength ? 'oui, 1 séance de 20-30 min par semaine sur un jour disponible' : 'non'}`,
+    goal.maxWeekdayKm
+      ? `Limite en semaine : du lundi au vendredi, aucune sortie de plus de ${goal.maxWeekdayKm} km, échauffement et retour au calme compris (la sortie longue et la course ne sont pas concernées). Le volume supplémentaire va sur la sortie longue.`
+      : '',
     goal.currentWeeklyKm
       ? `Volume actuel : ${goal.currentWeeklyKm} km/semaine. C’est le point de départ : la semaine 1 doit être proche de ce volume (jamais une baisse brutale), puis progresser.`
       : 'Volume actuel : inconnu, pars prudemment.',

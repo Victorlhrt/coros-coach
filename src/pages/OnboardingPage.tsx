@@ -337,6 +337,16 @@ export function OnboardingPage() {
           </div>
         </Field>
 
+        <Field label="Longest weekday run (km, optional)">
+          <Input
+            inputMode="numeric"
+            placeholder="No limit"
+            value={goal.maxWeekdayKm ?? ''}
+            onChange={(e) => update({ maxWeekdayKm: Number(e.target.value.replace(',', '.')) || null })}
+          />
+          <p className="mt-1.5 text-sm text-muted-foreground">Monday to Friday, warm-up included. Your long run is not limited: it takes the extra volume.</p>
+        </Field>
+
         <label className="flex items-center justify-between gap-4">
           <span className="font-medium">Strength session</span>
           <input type="checkbox" className="size-6 accent-[var(--accent)]" checked={goal.strength} onChange={(e) => update({ strength: e.target.checked })} />

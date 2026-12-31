@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { today } from '@/lib/coach/dates'
+import { addExtraRun, removeExtraRun } from '@/lib/coach/extra-run'
 import { withIds } from '@/lib/coach/generate'
 import { fixLongRuns } from '@/lib/coach/longrun'
 import { fixPaces, repacePlan } from '@/lib/coach/repace'
@@ -66,6 +67,9 @@ interface PlanState {
   setCoros: (patch: Partial<CorosSync>) => void
   markSynced: (hashes: Record<string, string>) => void
   applyChanges: (changes: Adjustment['changes']) => void
+  /** Ajoute une séance facile à une semaine (volume repris aux autres sorties). Faux si la semaine n'a pas la place. */
+  addExtraRun: (week: number, date: string) => boolean
+  removeExtraRun: (week: number) => void
   setLinks: (links: Record<string, ActivityLink>) => void
   setRecords: (records: RaceRecord[]) => void
   setFeedback: (sessionId: string, feedback: Feedback | null) => void
@@ -88,6 +92,11 @@ function migrateGoal(goal: unknown): Goal | null {
     currentWeeklyKm: null,
     ...g,
   } as Goal
+}
+
+/** Séances faites : reliées à une activité ou notées par le coureur. */
+export function doneIds(s: Pick<PlanState, 'links' | 'feedback'>) {
+  return new Set([...Object.entries(s.links).flatMap(([id, l]) => (l.labelId ? [id] : [])), ...Object.keys(s.feedback)])
 }
 
 const EMPTY_SYNC: CorosSync = { planId: null, created: false, synced: {} }
@@ -123,8 +132,7 @@ export const usePlan = create<PlanState>()(
       repairLongRuns: () => {
         const s = get()
         if (!s.plan) return
-        const done = new Set(Object.entries(s.links).flatMap(([id, l]) => (l.labelId ? [id] : [])))
-        const { plan, changed } = fixLongRuns(s.plan, s.zones, today(), done)
+        const { plan, changed } = fixLongRuns(s.plan, s.zones, today(), doneIds(s))
         if (changed.length) set({ plan })
       },
       setPlan: (plan) => set({ plan, coros: EMPTY_SYNC, links: {}, reviews: {}, feedback: {} }),
@@ -169,6 +177,16 @@ export const usePlan = create<PlanState>()(
           })
           return { plan: { ...s.plan, weeks } }
         }),
+      addExtraRun: (number, date) => {
+        const s = get()
+        const week = s.plan?.weeks.find((w) => w.number === number)
+        const next = week && addExtraRun(week, s.zones, s.goal, date, today(), doneIds(s))
+        if (!s.plan || !next) return false
+        set({ plan: { ...s.plan, weeks: s.plan.weeks.map((w) => (w === week ? next : w)) } })
+        return true
+      },
+      removeExtraRun: (number) =>
+        set((s) => (s.plan ? { plan: { ...s.plan, weeks: s.plan.weeks.map((w) => (w.number === number ? removeExtraRun(w, today(), doneIds(s)) : w)) } } : s)),
       setLinks: (links) => set((s) => ({ links: { ...s.links, ...links } })),
       setRecords: (records) => set({ records }),
       setFeedback: (sessionId, feedback) =>
