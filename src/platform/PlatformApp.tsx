@@ -1,27 +1,36 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import { LandingPage } from './pages/LandingPage'
+import { BootScreen } from './BootScreen'
 import { LoginPage } from './pages/LoginPage'
-import { OnboardingRunPage } from './pages/OnboardingRunPage'
 import { ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordPages'
+import { OnboardingRunPage } from './pages/OnboardingRunPage'
 import { SignupPage } from './pages/SignupPage'
 
 // Le back office (graphiques, tableaux) n'est chargé que par les administrateurs.
 const AdminApp = lazy(() => import('./admin/AdminApp'))
+// La landing non plus : l'espace coureur n'a pas à les télécharger.
+const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })))
 const RunnerApp = lazy(() => import('./runner/RunnerApp'))
 
 export function PlatformApp() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<LandingPage />} />
+        <Route
+          path="/"
+          element={
+            <Suspense fallback={<div className="min-h-dvh" />}>
+              <LandingPage />
+            </Suspense>
+          }
+        />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/onboarding" element={<OnboardingRunPage />} />
         <Route
           path="/account/*"
           element={
-            <Suspense fallback={<div className="min-h-dvh" />}>
+            <Suspense fallback={<BootScreen />}>
               <RunnerApp />
             </Suspense>
           }

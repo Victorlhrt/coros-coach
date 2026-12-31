@@ -70,6 +70,7 @@ import { useSuuntoConnected } from '@/lib/suunto/client'
 import { LeaderboardPage, useRunSync } from './Leaderboard'
 import { Panel as RPanel, PanelHeader as RPanelHeader } from '@/components/raice/panel'
 import { TrackLoader } from '@/components/raice/track-loader'
+import { BootScreen } from '../BootScreen'
 
 /**
  * Espace coureur (app.raice.run/account) : barre latérale avec Plan, Analytics, Coach et Equipment,
@@ -170,7 +171,7 @@ export default function RunnerApp() {
       .finally(() => setSynced(true))
   }, [me.data, active])
 
-  if (me.isPending) return <div className="min-h-dvh" />
+  if (me.isPending) return <BootScreen />
   // Seul un « pas de session » du serveur renvoie vers la connexion, jamais une erreur passagère.
   if (me.isError) return <ServerUnreachable onRetry={() => void me.refetch()} />
   if (!me.data) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />

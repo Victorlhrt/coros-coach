@@ -5,20 +5,28 @@ import type { Goal, Session, Week, Zone } from './schema'
 import { weekdayCap } from './weekday-cap'
 
 /**
- * Séance en plus, décidée au dernier moment : le coureur a un créneau de plus cette semaine. Un footing facile
- * s'ajoute et reprend du volume aux footings à venir, puis un peu à la sortie longue ; la qualité ne bouge pas.
- * Ce qui ne peut pas être repris s'ajoute à la semaine, dans la limite de 10 %.
+ * Séance en plus, décidée au dernier moment : le coureur a un créneau de plus cette semaine. Le volume de la semaine
+ * ne change pas, il est réparti sur une sortie de plus : les footings à venir et le nouveau deviennent de taille
+ * proche, la sortie longue donne un peu si besoin, la qualité ne bouge pas.
  */
 
 const MIN_KM = 4
 const MAX_KM = 8
-/** Un footing raccourci garde au moins cette distance. */
-const EASY_FLOOR = 5
+/** Taille visée : la sortie longue ne donne du volume que si les footings ne suffisent pas à l'atteindre. */
+const GOOD_KM = 6
 const LONG_CUT = 0.1
-const MAX_WEEK_RISE = 0.1
+/** Part maximale prise à la sortie longue quand il n'y a presque plus de footing à raccourcir. */
+const LONG_CUT_MAX = 0.25
 
 const km = (s: Session, zones: Zone[]) => sessionTotals(s, zones).meters / 1000
 const floorHalf = (n: number) => Math.floor(n * 2 + 1e-6) / 2
+
+/** Copie d'une séance raccourcie de `cut` km (au plus de ce que ses blocs permettent). */
+function shortened(s: Session, cut: number, zones: Zone[]) {
+  const next = structuredClone(s)
+  scaleSession(next, -cut, zones)
+  return next
+}
 
 /** Jours libres d'une semaine, à partir d'aujourd'hui. Aucun la semaine de course ou si une séance en plus existe déjà. */
 export function extraRunDays(week: Week, now: string) {
@@ -40,40 +48,60 @@ export function suggestExtraDay(week: Week, days: string[]) {
 /** Semaine avec la séance en plus à la date choisie, ou null si elle n'a pas la place d'en accueillir une. */
 export function addExtraRun(week: Week, zones: Zone[], goal: Goal | null, date: string, now: string, done: Set<string>): Week | null {
   if (!extraRunDays(week, now).includes(date)) return null
-  const total = week.sessions.reduce((a, s) => a + km(s, zones), 0)
   const open = (s: Session) => s.date >= now && !done.has(s.id)
   const long = week.sessions.find((s) => s.type === 'long' && open(s))
   const easy = week.sessions.filter((s) => (s.type === 'easy' || s.type === 'recovery') && open(s))
 
-  const easyRoom = easy.map((s) => Math.max(0, km(s, zones) - EASY_FLOOR))
-  const easyFree = easyRoom.reduce((a, r) => a + r, 0)
+  const easyKm = easy.map((s) => km(s, zones))
+  // Un footing avec accélérations ne descend pas sous une certaine distance : ses répétitions ne sont pas raccourcies.
+  const easyMin = easy.map((s) => km(shortened(s, km(s, zones), zones), zones))
+  const cutOf = (i: number, level: number) => Math.max(0, easyKm[i] - Math.max(level, easyMin[i]))
+  /** Volume rendu par les footings ramenés à `level` km. */
+  const freed = (level: number) => easy.reduce((a, _, i) => a + cutOf(i, level), 0)
+  /** Niveau commun aux footings et à la séance en plus, la sortie longue donnant `cut` km. */
+  const levelFor = (give: (level: number) => boolean) => {
+    let lo = 0
+    let hi = Math.max(MAX_KM, ...easyKm) * 2
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2
+      if (give(mid)) lo = mid
+      else hi = mid
+    }
+    return lo
+  }
   // La sortie longue reste la plus longue de la semaine.
   const others = Math.max(0, ...week.sessions.filter((s) => s !== long).map((s) => km(s, zones)))
-  const longFree = long ? Math.max(0, Math.min(km(long, zones) * LONG_CUT, km(long, zones) - others)) : 0
+  const longFree = (part: number) => (long ? Math.max(0, Math.min(km(long, zones) * part, km(long, zones) - others)) : 0)
+  const sizeWith = (cut: number) => levelFor((l) => freed(l) + cut >= l)
+  /** Plus petite part de sortie longue qui donne une séance de `size` km, dans la limite `max`. */
+  const cutFor = (size: number, max: number) => Math.min(max, Math.max(0, size - freed(size)))
 
-  const wanted = Math.min(MAX_KM, Math.max(EASY_FLOOR, total * 0.17), weekdayCap(goal, date) ?? Infinity)
-  const size = floorHalf(Math.min(wanted, easyFree + longFree + total * MAX_WEEK_RISE))
+  const cap = Math.min(MAX_KM, weekdayCap(goal, date) ?? Infinity)
+  let fromLong = cutFor(Math.min(GOOD_KM, cap), longFree(LONG_CUT))
+  if (sizeWith(fromLong) < MIN_KM) fromLong = cutFor(MIN_KM, longFree(LONG_CUT_MAX))
+  const size = floorHalf(Math.min(cap, sizeWith(fromLong)))
   if (size < MIN_KM) return null
+  fromLong = Math.min(fromLong, size)
+  const level = levelFor((l) => freed(l) >= size - fromLong)
 
-  const fromEasy = Math.min(size, easyFree)
-  const fromLong = Math.min(size - fromEasy, longFree)
   const originals: Session[] = []
   const sessions = week.sessions.map((s) => {
     const i = easy.indexOf(s)
-    const cut = s === long ? fromLong : i >= 0 && easyFree > 0 ? (fromEasy * easyRoom[i]) / easyFree : 0
-    if (cut < 0.3) return s
-    const next = structuredClone(s)
-    scaleSession(next, -cut, zones)
+    const cut = s === long ? fromLong : i >= 0 ? cutOf(i, level) : 0
+    if (cut < 0.05) return s
     originals.push(s)
-    return next
+    return shortened(s, cut, zones)
   })
+  // Taille exacte : ce que les autres séances ont vraiment rendu une fois arrondies, pour garder le même total.
+  const total = (list: Session[]) => list.reduce((a, s) => a + km(s, zones), 0)
+  const extraKm = Math.min(cap, Math.round((total(week.sessions) - total(sessions)) * 10) / 10)
   const extra: Session = {
     id: crypto.randomUUID(),
     date,
     type: 'easy',
-    title: `Extra easy run ${size} km`,
-    description: 'A bonus run because you had the time this week. Keep it fully relaxed: you should be able to talk the whole way.',
-    blocks: [{ kind: 'work', target: 'distance', value: size * 1000, zone: 2, paceFast: null, paceSlow: null }],
+    title: `Extra easy run ${extraKm} km`,
+    description: 'One more run this week for the same total distance. Keep it fully relaxed: you should be able to talk the whole way.',
+    blocks: [{ kind: 'work', target: 'distance', value: Math.round(extraKm * 1000), zone: 2, paceFast: null, paceSlow: null }],
     strengthMinutes: null,
     elevationGain: week.targetGain ? 0 : null,
   }

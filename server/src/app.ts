@@ -22,6 +22,7 @@ import { suuntoAccountRoutes, suuntoConnectRoutes } from './platform/suunto.js'
 import { onboardingRoutes } from './platform/onboarding.js'
 import { emailRoutes, startOnboardingReminders } from './platform/reminders.js'
 import { requireCoachAccess, stateRoutes } from './state.js'
+import { serveFront } from './static.js'
 
 const app = new Hono()
 
@@ -75,6 +76,7 @@ app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))
 app.get('/', (c) => c.redirect('/account'))
 
 // Front Vite compilé : toute URL hors API sert index.html (site et back office en BrowserRouter, coach sous /app/ en HashRouter).
+serveFront(app)
 app.use('/*', serveStatic({ root: './dist' }))
 app.get('*', serveStatic({ path: './dist/index.html' }))
 

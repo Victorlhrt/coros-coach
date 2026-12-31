@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, type Me } from './api'
+import { api } from './api'
+import { loadMe } from './early'
 
 export function useMe() {
   return useQuery({
     queryKey: ['me'],
-    queryFn: () => api<{ user: Me | null }>('/auth/me').then((r) => r.user),
+    queryFn: () => loadMe(),
     staleTime: 60_000,
     // Une erreur (serveur en cours de redéploiement, réseau) n'est pas une déconnexion : on réessaie longtemps.
     retry: 8,

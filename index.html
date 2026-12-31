@@ -24,9 +24,36 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Raice.run" />
+    <!-- Écran d'ouverture de l'espace coureur : visible avant tout JavaScript, repris à l'identique par BootScreen. -->
+    <style>
+      html { background: #0a0a0a; }
+      #boot { display: none; }
+      .boot #boot, #boot.on { display: flex; min-height: 100vh; min-height: 100dvh; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 16px; box-sizing: border-box; color: #fafafa; font: 14px/20px system-ui, sans-serif; }
+      #boot svg { width: 100%; max-width: 320px; overflow: visible; }
+      #boot path { fill: none; stroke: currentColor; }
+      #boot .lane { stroke-opacity: 0.12; }
+      #boot .run { stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 8 92; opacity: 0.9; animation: boot-run 2.4s linear infinite; }
+      #boot .run:nth-of-type(4) { opacity: 0.65; animation-duration: 2.75s; }
+      #boot .run:nth-of-type(6) { opacity: 0.4; animation-duration: 3.1s; }
+      #boot p { margin: 0; opacity: 0.6; }
+      @keyframes boot-run { to { stroke-dashoffset: -100; } }
+      @media (prefers-reduced-motion: reduce) { #boot .run { animation: none; } }
+    </style>
+    <script>
+      if (/^\/(account|compte|app)(\/|$)/.test(location.pathname)) document.documentElement.classList.add('boot')
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot" role="status">
+        <svg viewBox="0 0 400 200" aria-hidden="true">
+          <path class="lane" d="M120 20H280A80 80 0 0 1 280 180H120A80 80 0 0 1 120 20Z" /><path class="run" pathLength="100" d="M120 20H280A80 80 0 0 1 280 180H120A80 80 0 0 1 120 20Z" />
+          <path class="lane" d="M120 34H280A66 66 0 0 1 280 166H120A66 66 0 0 1 120 34Z" /><path class="run" pathLength="100" d="M120 34H280A66 66 0 0 1 280 166H120A66 66 0 0 1 120 34Z" />
+          <path class="lane" d="M120 48H280A52 52 0 0 1 280 152H120A52 52 0 0 1 120 48Z" /><path class="run" pathLength="100" d="M120 48H280A52 52 0 0 1 280 152H120A52 52 0 0 1 120 48Z" />
+        </svg>
+        <p>Loading your plan</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

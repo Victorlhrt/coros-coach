@@ -84,7 +84,7 @@ function ExtraRunDialog({ week, now, done, onClose }: { week: Week; now: string;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="Add a run this week" description="One more easy run. Your other easy runs and your long run get a bit shorter, quality sessions don’t change.">
+      <DialogContent title="Add a run this week" description="Same weekly distance, spread over one more easy run. Your other runs get shorter, quality sessions don’t change.">
         <div className="space-y-5">
           <div className="flex flex-wrap gap-2" role="group" aria-label="Day of the extra run">
             {days.map((d) => (
@@ -132,7 +132,7 @@ function ExtraRunDialog({ week, now, done, onClose }: { week: Week; now: string;
               </p>
             </div>
           ) : (
-            <p className="text-muted-foreground text-sm">This week is too light to split into one more run.</p>
+            <p className="text-muted-foreground text-sm">The runs you have left this week are too short to share with one more run.</p>
           )}
 
           <div className="flex justify-end gap-2">

@@ -37,11 +37,11 @@ const base = week([run('tue', 1, 10, 'tempo'), run('thu', 3, 11), run('sun', 6, 
   const by = (id: string) => next.sessions.find((s) => s.id === id)!
   const extra = by(next.extra!.id)
   expect(next.sessions.length === 4 && extra.type === 'easy' && extra.date === d(4), 'séance facile ajoutée au jour choisi')
-  expect(km(extra) >= 5 && km(extra) <= 8, `taille raisonnable (${km(extra)} km)`)
+  expect(km(extra) >= 4 && km(extra) <= 8, `taille raisonnable (${km(extra)} km)`)
   expect(km(by('tue')) === 10, 'qualité inchangée')
   expect(km(by('thu')) < 11 && km(by('thu')) >= 4.9, `footing raccourci (${km(by('thu'))} km)`)
   expect(km(by('sun')) >= 19 * 0.89, `sortie longue presque entière (${km(by('sun'))} km)`)
-  expect(total(next) <= total(base) * 1.11, `volume : ${total(base)} → ${total(next)} km`)
+  expect(Math.abs(total(next) - total(base)) < 0.06, `même volume : ${total(base)} → ${total(next)} km`)
   expect(base.sessions[1].blocks[0].kind === 'work' && km(base.sessions[1]) === 11, 'semaine d’origine non modifiée')
   expect(extraRunDays(next, d(0)).length === 0, 'une seule séance en plus par semaine')
   expect(JSON.stringify(removeExtraRun(next, d(0), none)) === JSON.stringify(base), 'retrait : semaine d’origine rendue')
@@ -56,6 +56,26 @@ const base = week([run('tue', 1, 10, 'tempo'), run('thu', 3, 11), run('sun', 6, 
   expect(addExtraRun(base, zones, goal, d(3), d(0), none) === null, 'jour occupé refusé')
   expect(extraRunDays(week([run('r', 6, 42, 'race')]), d(0)).length === 0, 'pas de séance en plus la semaine de course')
   expect(addExtraRun(week([run('a', 1, 4), run('b', 6, 6, 'long')]), zones, goal, d(3), d(0), none) === null, 'semaine trop légère refusée')
+}
+// Même volume sur une séance de plus, semaine après semaine.
+for (const [q, e, l] of [[10, 11, 12], [11, 11, 16], [11, 8, 10], [11, 11, 22], [11, 11, 29], [11, 11, 32]]) {
+  const w = week([run('tue', 1, q, 'tempo'), run('thu', 3, e), run('sun', 6, l, 'long')])
+  const n = addExtraRun(w, zones, goal, d(4), d(0), none)
+  const list = n?.sessions.map((s) => Math.round(km(s) * 10) / 10) ?? []
+  expect(!!n && list.length === 4 && Math.abs(total(n) - total(w)) < 0.06 && list[3] >= l * 0.89, `${q}/${e}/${l} = ${total(w)} km → ${list.join('/')} = ${n ? total(n).toFixed(1) : '?'} km`)
+}
+{
+  const w = week([run('mon', 0, 11), run('tue', 1, 10, 'tempo'), run('thu', 3, 9), run('sun', 6, 20, 'long')])
+  const n = addExtraRun(w, zones, goal, d(4), d(0), none)!
+  expect(Math.abs(total(n) - total(w)) < 0.06 && km(n.sessions.find((s) => s.id === 'sun')!) === 20, `deux footings : partagés sans toucher la sortie longue (${n.sessions.map(km).join('/')})`)
+}
+{
+  const w = week([run('tue', 1, 10), run('thu', 3, 12), run('sun', 6, 14, 'long')])
+  const strides = { ...run('thu', 3, 12), blocks: [step(5.3), { kind: 'repeat' as const, repeats: 6, steps: [step(0.1, 5), step(1)] }] }
+  const v = week([run('tue', 1, 9), strides, run('sun', 6, 14, 'long')])
+  const n = addExtraRun(v, zones, goal, d(4), d(0), none)!
+  expect(Math.abs(total(n) - total(v)) < 0.06, `footing avec accélérations : même volume (${total(v).toFixed(1)} → ${total(n).toFixed(1)}, ${n.sessions.map((s) => km(s).toFixed(1)).join('/')})`)
+  expect(addExtraRun(w, zones, goal, d(4), d(4), new Set(['tue', 'thu'])) === null, 'il ne reste qu’une sortie longue courte : rien à partager')
 }
 // Limite en semaine.
 expect(roomOutsideLongRun(goal) === 22 && roomOutsideLongRun({ ...goal, days: [1, 3, 5, 6] }) === 34 && roomOutsideLongRun(goal, [3, 6]) === 11 && roomOutsideLongRun({ ...goal, maxWeekdayKm: null }) === null, 'place hors sortie longue')

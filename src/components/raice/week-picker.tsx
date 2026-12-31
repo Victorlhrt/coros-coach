@@ -139,7 +139,7 @@ export function WeekPicker({
             transition={{ duration: reduce ? 0.1 : 0.18, ease: 'easeOut' }}
           >
             {day && day.sessions.length > 0 ? (
-              <div className={cn('grid gap-2', day.sessions.length > 1 && 'md:grid-cols-2')}>
+              <div className={cn('grid grid-cols-1 gap-2', day.sessions.length > 1 && 'md:grid-cols-2')}>
                 {day.sessions.map((s) => (
                   <SessionCard key={s.id} session={s} onOpen={onOpenSession} />
                 ))}
@@ -170,7 +170,7 @@ export function WeekPicker({
 function SessionCard({ session: s, onOpen }: { session: PickerSession; onOpen?: (id: string) => void }) {
   const body = (
     <>
-      <span className="w-20 shrink-0 font-heading font-medium text-xl tabular-nums tracking-tight sm:w-24 sm:text-2xl">{s.primary}</span>
+      <span className="min-w-16 shrink-0 whitespace-nowrap font-heading font-medium text-xl tabular-nums tracking-tight sm:min-w-24 sm:text-2xl">{s.primary}</span>
       <span aria-hidden className="h-11 w-1 shrink-0 rounded-full" style={{ background: s.color }} />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium text-base sm:text-lg">{s.title}</span>
@@ -190,7 +190,7 @@ function SessionCard({ session: s, onOpen }: { session: PickerSession; onOpen?: 
       </span>
     </>
   )
-  const cls = 'group flex w-full items-center gap-4 rounded-2xl border px-5 py-4 text-left transition-colors sm:px-6 sm:py-5'
+  const cls = 'group flex w-full min-w-0 items-center gap-4 rounded-2xl border px-5 py-4 text-left transition-colors sm:px-6 sm:py-5'
   const tint = { background: `color-mix(in srgb, ${s.color} 10%, transparent)`, borderColor: `color-mix(in srgb, ${s.color} 35%, transparent)` }
   if (!onOpen) return <div className={cls} style={tint}>{body}</div>
   return (
